@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <title>Zkouškový simulátor - Signály a Detekce chyb</title>
+    <style>
+        :root { --primary: #1a73e8; --bg: #f8f9fa; --text: #202124; --blue-square: #007bff; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        #sidebar { width: 260px; background: #fff; border-right: 1px solid #dadce0; display: flex; flex-direction: column; padding: 15px; overflow-y: auto; }
+        h3 { margin-top: 0; margin-bottom: 10px; font-size: 1.1em; }
+
+        /* Zmenšená mřížka navigace */
+        .nav-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 15px; }
+        .nav-item { width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; border: 1px solid #dadce0; border-radius: 4px; cursor: pointer; font-size: 0.85em; font-weight: bold; transition: 0.2s; }
+        .nav-item.flagged { background: var(--blue-square) !important; color: white; border-color: var(--blue-square); }
+        .status-green { background: #e6f4ea; color: #1e8e3e; border-color: #ceead6; }
+        .status-orange { background: #fff4e5; color: #d97706; border-color: #ffe0b2; }
+        .status-red { background: #fce8e6; color: #d93025; border-color: #fad2cf; }
+
+        /* Kompaktní odkazy v sidebaru */
+        .external-links { border-top: 1px solid #eee; padding-top: 10px; margin-top: 5px; }
+        .side-link { display: block; text-decoration: none; color: #5f6368; padding: 6px 10px; margin-bottom: 3px; border-radius: 6px; font-size: 0.8em; transition: 0.1s; border: 1px solid transparent; line-height: 1.2; }
+        .side-link:hover { background: #f1f3f4; border-color: #dadce0; color: var(--primary); }
+        .side-link strong { display: block; color: var(--text); font-size: 0.95em; }
+
+        #main-content { flex: 1; padding: 40px; overflow-y: auto; scroll-behavior: smooth; }
+        .header-stats { position: sticky; top: -40px; background: var(--primary); color: white; padding: 20px; border-radius: 0 0 15px 15px; margin: -40px -40px 30px -40px; display: flex; justify-content: space-between; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        
+        .q-card { background: #fff; border-radius: 12px; padding: 30px; margin-bottom: 40px; border: 1px solid #dadce0; }
+        .q-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
+        
+        .blue-sq-icon { width: 20px; height: 20px; background: var(--blue-square); display: inline-block; cursor: pointer; border-radius: 3px; opacity: 0.3; }
+        .blue-sq-icon.active { opacity: 1; }
+
+        .opt-label { display: flex; align-items: flex-start; padding: 12px; border: 2px solid #eee; border-radius: 10px; margin-bottom: 8px; cursor: pointer; transition: 0.1s; font-size: 0.95em; }
+        .opt-label:hover { border-color: var(--primary); background: #f8fbff; }
+        .opt-label input { margin-right: 12px; margin-top: 4px; transform: scale(1.1); }
+        
+        .correct { background: #e6f4ea !important; border-color: #34a853 !important; }
+        .wrong { background: #fce8e6 !important; border-color: #ea4335 !important; }
+        
+        .check-btn { width: 100%; padding: 15px; background: #2c3e50; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .submit-all-btn { background: #1a73e8; font-size: 1.1em; margin-top: 20px; margin-bottom: 80px; padding: 18px; }
+        
+        .points-feedback { margin-top: 15px; font-weight: bold; padding: 15px; border-radius: 8px; display: none; line-height: 1.5; font-size: 0.95em; }
+        .hint-box { margin-top: 10px; font-weight: normal; color: #555; font-style: italic; border-top: 1px solid rgba(0,0,0,0.1); padding-top: 10px; }
+
+        #setup { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 1000; display: flex; align-items: center; justify-content: center; color: white; }
+        .setup-card { background: #202124; padding: 40px; border-radius: 20px; max-width: 450px; width: 90%; text-align: center; border: 1px solid #3c4043; }
+    </style>
+</head>
+<body>
+
+<div id="setup">
+    <div class="setup-card">
+        <h2>PŘENOS DAT - SIGNÁLY A CHYBY</h2>
+        <p>Test na přednášky 05 (Digitální signály) a 03 (Detekce a oprava chyb).</p>
+        <div style="text-align:left; margin: 20px 0;">
+            <label><input type="checkbox" id="shufQ"> Náhodné pořadí úloh</label><br><br>
+            <label><input type="checkbox" id="shufA"> Náhodné pořadí odpovědí</label>
+        </div>
+        <button class="check-btn" onclick="start()">SPUSTIT TEST</button>
+    </div>
+</div>
+
+<div id="sidebar">
+    <h3>Navigace</h3>
+    <div id="navGrid" class="nav-grid"></div>
+
+    <div class="external-links">
+        <a href="https://n1ghtdarkness.github.io/VSB-IKT/" class="side-link"><strong>🏠 Domů</strong>Všechny materiály</a>
+        <a href="https://n1ghtdarkness.github.io/PD/" class="side-link"><strong>📡 Přenos dat</strong>Protokoly / Modulace</a>
+        <a href="https://n1ghtdarkness.github.io/MIKT/" class="side-link"><strong>📊 Měření v IKT</strong>Laboratoře / Diag.</a>
+        <a href="https://n1ghtdarkness.github.io/RS/" class="side-link"><strong>📶 Radiové sítě</strong>Bezdrát / Antény</a>
+    </div>
+</div>
+
+<div id="main-content">
+    <div class="header-stats">
+        <div id="prog">Zodpovězeno: 0 / 40</div>
+        <div id="score">Body: 0,00 / 0,00</div>
+    </div>
+    <div id="quiz"></div>
+    <div id="final-anchor">
+        <button class="check-btn submit-all-btn" onclick="finishAll()">ODEVZDAT VŠE A UKONČIT TEST</button>
+    </div>
+</div>
+
+<script>
+const master = [
+    { 
+        id: 1, 
+        q: "Jaký typ Bluetooth ESP32 podporuje?", 
+        opts: ["Pouze BLE", "Bluetooth Classic a BLE", "Bluetooth LE Audio", "Bluetooth 3.0"], 
+        ans: [1], 
+        pts: 1.0, 
+        hint: "Dual-mode Bluetooth.", 
+        rationale: "Čip ESP32 podporuje jak klasické Bluetooth (Classic), tak nízkoenergetické Bluetooth Low Energy (BLE)." 
+    },
+    { 
+        id: 2, 
+        q: "Jaký protokol může být použit pro přenos dat pomocí ENS22?", 
+        opts: ["MQTT", "HTTP", "Bluetooth", "FTP"], 
+        ans: [0], 
+        pts: 1.0, 
+        hint: "Standardní lehký IoT protokol publish/subscribe.", 
+        rationale: "NB-IoT modul ENS22 se v IoT aplikacích typicky využívá pro lehký přenos telemetrie pomocí protokolu MQTT." 
+    },
+    { 
+        id: 3, 
+        q: "Co znamená QoS (Quality of Service) v MQTT?", 
+        opts: ["Šifrování zpráv mezi brokerem a klientem", "Měření latence připojení", "Způsob zajištění spolehlivosti doručování zpráv", "Nastavení přenosové rychlosti dat"], 
+        ans: [2], 
+        pts: 1.0, 
+        hint: "Úrovně 0, 1 a 2 (nejvýše jednou, alespoň jednou, právě jednou).", 
+        rationale: "QoS v MQTT definuje úroveň garance doručení zprávy mezi odesílatelem a brokerem/příjemcem." 
+    },
+    { 
+        id: 4, 
+        q: "Jaký příkaz se v prostředí Arduino IDE používá pro připojení k WiFi síti?", 
+        opts: ["WiFi.connect()", "WiFi.setup()", "WiFi.start()", "WiFi.begin()"], 
+        ans: [3], 
+        pts: 1.0, 
+        hint: "Předává se mu SSID a heslo.", 
+        rationale: "Knihovna WiFi v Arduino IDE inicializuje připojení k přístupovému bodu metodou WiFi.begin(ssid, password)." 
+    },
+    { 
+        id: 5, 
+        q: "Vyberte správnou odpověď.", 
+        opts: [
+            "V rámci MQTT může jedno zařízení najednou být v několika tématech pouze v roli publisher.", 
+            "V rámci MQTT může jedno zařízení najednou být v několika tématech pouze v roli subscriber.", 
+            "V rámci MQTT může jedno zařízení najednou být v některých tématech publisher, v jiných subscriber."
+        ], 
+        ans: [2], 
+        pts: 1.0, 
+        hint: "Role nejsou pro klienta vzájemně výlučné.", 
+        rationale: "Jeden MQTT klient může současně publikovat zprávy do určitých témat a odebírat zprávy z jiných témat." 
+    },
+    { 
+        id: 6, 
+        q: "Je možno připojit externí diodu LED k desce Arduino (pin 5V) jakožto ke zdroji napájení?", 
+        opts: [
+            "v souvislosti s deskou Arduino lze využít pouze integrovanou diodu LED", 
+            "diodu LED k desce Arduino nelze připojit", 
+            "ano nicméně toto napětí by mohlo diodu časem zničit", 
+            "desku Arduino nelze použít jako zdroj napájení", 
+            "ano a to za předpokladu použití příslušného předřadného rezistoru"
+        ], 
+        ans: [2, 4], 
+        pts: 1.0, 
+        hint: "Více správných odpovědí (omezení proudu vs. přímé připojení).", 
+        rationale: "LED diodu lze z 5V pinu napájet s předřadným rezistorem pro omezení proudu; bez něj by vysoký proud diodu zničil." 
+    },
+    { 
+        id: 7, 
+        q: "Dioda LED (Light-Emitting Diode, dioda emitující světlo) je polovodičová elektronická součástka, jejíž vlastností je schopnost vyzařovat světlo, tedy přeměňuje světelnou energii na elektrickou.", 
+        opts: ["Pravda", "Nepravda"], 
+        ans: [1], 
+        pts: 1.0, 
+        hint: "Pozor na směr přeměny energie v druhé části věty.", 
+        rationale: "LED přeměňuje elektrickou energii na světelnou, nikoliv světelnou na elektrickou (to dělá fotodioda / solární článek)." 
+    },
+    { 
+        id: 8, 
+        q: "Co znamená GPIO u Raspberry Pi?", 
+        opts: ["Global Positioning Input/Output", "Graphics Processing Input/Output", "General Processing Input/Output", "General Purpose Input/Output"], 
+        ans: [3], 
+        pts: 1.0, 
+        hint: "Univerzální vstupně-výstupní piny.", 
+        rationale: "GPIO znamená General Purpose Input/Output – univerzální programovatelné vstupní a výstupní piny." 
+    },
+    { 
+        id: 9, 
+        q: "Vývojová deska ESP32 disponuje kapacitními dotykovými piny.", 
+        opts: ["Pravda", "Nepravda"], 
+        ans: [0], 
+        pts: 1.0, 
+        hint: "Funkce touchRead().", 
+        rationale: "ESP32 má integrované hardwarové senzory pro kapacitní dotyk na vybraných GPIO pinech." 
+    },
+    { 
+        id: 10, 
+        q: "Jak se Adafruit Feather M0 ve výuce IoT připojuje k počítači?", 
+        opts: ["Přes USB kabel", "WiFi", "Ethernetovým kabelem", "Bluetooth"], 
+        ans: [0], 
+        pts: 1.0, 
+        hint: "Micro-USB konektor na desce.", 
+        rationale: "Adafruit Feather M0 se k PC připojuje pro napájení i nahrávání kódu pomocí USB kabelu." 
+    },
+    { 
+        id: 11, 
+        q: "Jaký softwarový nástroj se používá pro správu zařízení v TTN?", 
+        opts: ["TTN Console", "Grafana", "Adafruit IO", "AWS IoT Core"], 
+        ans: [0], 
+        pts: 1.0, 
+        hint: "Webové rozhraní The Things Network.", 
+        rationale: "TTN Console slouží k registraci a správě aplikací, koncových uzlů i bran v síti The Things Network." 
+    },
+    { 
+        id: 13, 
+        q: "ESP32 pracuje s napětím (logikou):", 
+        opts: ["1,5 V", "3,3 V", "5 V", "9 V", "12 V"], 
+        ans: [1], 
+        pts: 1.0, 
+        hint: "Piny nejsou 5V tolerantní.", 
+        rationale: "Mikrokontrolér ESP32 pracuje s napájecím i logickým napětím 3,3 V." 
+    },
+    { 
+        id: 14, 
+        q: "Jaká je hlavní odlišnost Raspberry Pi oproti platformě Arduino?", 
+        opts: [
+            "Arduino má vestavěný operační systém", 
+            "Arduino má více GPIO pinů", 
+            "Raspberry Pi je plnohodnotný počítač", 
+            "Raspberry Pi nepodporuje síťové připojení"
+        ], 
+        ans: [2], 
+        pts: 1.0, 
+        hint: "Mikroprocesor s OS vs. jednočipový mikrokontrolér.", 
+        rationale: "Raspberry Pi je jednodeskový počítač s procesorem ARM a plnohodnotným operačním systémem (např. Linux), zatímco Arduino je mikrokontrolér." 
+    }
+];
+
+let data = [], curScore = 0, maxPosScore = 0, solved = 0;
+
+function start() {
+    const qS = document.getElementById('shufQ').checked, aS = document.getElementById('shufA').checked;
+    data = JSON.parse(JSON.stringify(master));
+    if(qS) data.sort(() => Math.random() - 0.5);
+    if(aS) data.forEach(d => {
+        let os = d.opts.map((o,i) => ({t:o, c:d.ans.includes(i)}));
+        os.sort(() => Math.random() - 0.5);
+        d.opts = os.map(o => o.t); d.ans = os.reduce((a,o,i) => {if(o.c) a.push(i); return a;}, []);
+    });
+    document.getElementById('setup').style.display = 'none';
+    renderNav(); renderQuiz();
+}
+
+function renderNav() {
+    const g = document.getElementById('navGrid');
+    g.innerHTML = "";
+    data.forEach((_, i) => {
+        let d = document.createElement('div');
+        d.className = 'nav-item'; d.id = `nav-${i}`;
+        d.innerText = i + 1;
+        d.onclick = () => document.getElementById(`qcard-${i}`).scrollIntoView({behavior:'smooth'});
+        g.appendChild(d);
+    });
+}
+
+function renderQuiz() {
+    const c = document.getElementById('quiz');
+    c.innerHTML = "";
+    data.forEach((d, i) => {
+        let isM = d.ans.length > 1;
+        let card = document.createElement('div');
+        card.className = 'q-card'; card.id = `qcard-${i}`;
+        card.innerHTML = `
+            <div class="q-header">
+                <div class="q-id-box">
+                    <span class="blue-sq-icon" id="sq-${i}" onclick="toggleSquare(${i})"></span>
+                    <span id="num-display-${i}" style="font-weight:bold">${i+1}</span>
+                    <span style="color:#666; margin-left:10px">ID ${d.id}</span>
+                </div>
+                <div style="color:var(--primary); font-weight:bold">${d.pts.toFixed(1)} b</div>
+            </div>
+            <div style="margin-bottom:25px; line-height:1.4">${d.q}</div>
+            <div id="opts-${i}">
+                ${d.opts.map((o,oi) => `<label class="opt-label"><input type="${isM?'checkbox':'radio'}" name="q${i}" value="${oi}"><span>${o}</span></label>`).join('')}
+            </div>
+            <button class="check-btn" id="btn-${i}" onclick="check(${i})">ODEVZDAT ÚLOHU</button>
+            <div id="feedback-${i}" class="points-feedback"></div>
+        `;
+        c.appendChild(card);
+    });
+}
+
+function toggleSquare(i) {
+    const icon = document.getElementById(`sq-${i}`);
+    const navItem = document.getElementById(`nav-${i}`);
+    const numDisplay = document.getElementById(`num-display-${i}`);
+    icon.classList.toggle('active');
+    navItem.classList.toggle('flagged');
+    const isAct = icon.classList.contains('active');
+    navItem.innerText = isAct ? '?' : i + 1;
+    numDisplay.innerText = isAct ? '?' : i + 1;
+}
+
+function check(i) {
+    const d = data[i], block = document.getElementById(`opts-${i}`);
+    const btn = document.getElementById(`btn-${i}`);
+    if(btn.disabled) return;
+
+    const sel = Array.from(block.querySelectorAll('input:checked')).map(n => parseInt(n.value));
+    
+    // Explicitní odevzdání bez výběru vyhodnotíme jako 0 bodů
+    btn.disabled = true;
+    block.querySelectorAll('input').forEach(inp => inp.disabled = true);
+
+    let correctCount = 0, wrongCount = 0;
+    d.ans.forEach(a => { if(sel.includes(a)) correctCount++; });
+    sel.forEach(s => { if(!d.ans.includes(s)) wrongCount++; });
+
+    let gain = (correctCount - wrongCount) * (d.pts / d.ans.length);
+    if(gain < 0) gain = 0;
+    
+    curScore += gain; maxPosScore += d.pts; solved++;
+
+    const feed = document.getElementById(`feedback-${i}`);
+    feed.style.display = 'block';
+    feed.innerHTML = `Získáno ${gain.toFixed(2)} z ${d.pts} b. <div class="hint-box"><strong>Odůvodnění:</strong> ${d.rationale}</div>`;
+    feed.style.background = (gain >= d.pts * 0.99) ? '#e6f4ea' : gain > 0 ? '#fff4e5' : '#fce8e6';
+
+    let nav = document.getElementById(`nav-${i}`);
+    if(gain >= d.pts * 0.99) nav.classList.add('status-green');
+    else if(gain > 0) nav.classList.add('status-orange');
+    else nav.classList.add('status-red');
+
+    block.querySelectorAll('.opt-label').forEach((l, oi) => {
+        if(d.ans.includes(oi)) l.classList.add('correct');
+        else if(sel.includes(oi)) l.classList.add('wrong');
+    });
+
+    document.getElementById('prog').innerText = `Zodpovězeno: ${solved} / ${data.length}`;
+    document.getElementById('score').innerText = `Body: ${curScore.toFixed(2)} / ${maxPosScore.toFixed(2)}`;
+}
+
+function finishAll() {
+    if(!confirm("Opravdu chcete odevzdat všechny zbývající úlohy?")) return;
+    for(let i=0; i < data.length; i++) {
+        const btn = document.getElementById(`btn-${i}`);
+        if(!btn.disabled) check(i);
+    }
+    const finalScore = (curScore / maxPosScore) * 100;
+    alert(`Test dokončen!\nSkóre: ${curScore.toFixed(2)} / ${maxPosScore.toFixed(2)} (${finalScore.toFixed(1)}%)`);
+    window.scrollTo({top: 0, behavior: 'smooth'});
+}
+</script>
+</body>
+</html>
